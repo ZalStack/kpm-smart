@@ -42,6 +42,7 @@ const userSubtitle = computed(() => {
 const fallbackTitle = computed(() => {
     try {
         if (route().current('user.packages.*')) return 'PR Siswa Kelas Khusus';
+        if (route().current('user.riwayat') || route().current('user.practice.history')) return 'Riwayat Siswa Mengerjakan Tugas PR';
         if (route().current('user.leaderboard')) return 'Peringkat';
         if (route().current('user.profile.*')) return 'Profil & Akun';
         if (route().current('user.dashboard')) return 'Beranda';
@@ -90,6 +91,13 @@ const desktopNavItems = [
                 match: 'user.packages.*',
             },
             {
+                href: safeRoute('user.riwayat'),
+                label: 'Riwayat Tugas PR',
+                icon: 'mdi:clipboard-text-outline',
+                activeIcon: 'mdi:clipboard-text',
+                match: 'user.riwayat',
+            },
+            {
                 href: safeRoute('user.leaderboard'),
                 label: 'Peringkat',
                 icon: 'mdi:trophy-outline',
@@ -133,6 +141,13 @@ const mobileBottomTabs = [
         icon: 'mdi:book-open-page-variant-outline',
         activeIcon: 'mdi:book-open-page-variant',
         match: 'user.packages.*',
+    },
+    {
+        href: safeRoute('user.riwayat'),
+        label: 'Riwayat',
+        icon: 'mdi:clipboard-text-outline',
+        activeIcon: 'mdi:clipboard-text',
+        match: 'user.riwayat',
     },
     {
         href: safeRoute('user.leaderboard'),

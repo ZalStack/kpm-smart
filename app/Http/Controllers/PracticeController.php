@@ -269,9 +269,243 @@ class PracticeController extends Controller
         ]);
     }
 
-    public function history()
+    /**
+     * Riwayat siswa mengerjakan tugas PR.
+     *
+     * Menampilkan seluruh sesi pengerjaan milik siswa yang login, dilengkapi
+     * kartu ringkasan, filter (pencarian, paket, bidang, status, rentang waktu,
+     * urutan), grafik progres, serta paginasi daftar tugas.
+     *
+     * Penting: seluruh data diambil HANYA dari sesi milik user yang login.
+     * Kolom `answers` tidak pernah ikut dikirim karena memuat kunci jawaban.
+     */
+    public function history(Request $request)
     {
-        return redirect()->route('user.packages.index');
+        $user = Auth::user();
+
+        // Normalisasi filter dari query string (whitelist, tidak dipercaya).
+        $filters = [
+            'search'  => trim((string) $request->query('search')),
+            'status'  => in_array($request->query('status'), ['completed', 'in_progress'], true)
+                ? (string) $request->query('status')
+                : '',
+            'bidang'  => trim((string) $request->query('bidang')),
+            'package' => ctype_digit((string) $request->query('package'))
+                ? (string) $request->query('package')
+                : '',
+            'period'  => in_array((string) $request->query('period'), ['7', '30', '90', '365'], true)
+                ? (string) $request->query('period')
+                : 'all',
+            'sort'    => in_array($request->query('sort'), ['newest', 'oldest', 'highest', 'lowest', 'title'], true)
+                ? (string) $request->query('sort')
+                : 'newest',
+        ];
+
+        // Hanya kolom aman yang dipilih: `answers` sengaja tidak diambil.
+        $sessions = PracticeSession::query()
+            ->where('user_id', $user->id)
+            ->with(['package:id,title,bidang,kelas,level,thumbnail,cards'])
+            ->get([
+                'id', 'package_id', 'card_id', 'total_question', 'correct_answer', 'wrong_answer',
+                'unanswered', 'total_score', 'duration_seconds', 'started_at', 'finished_at',
+                'status', 'created_at',
+            ]);
+
+        // --- Filter ---
+        $filtered = $sessions;
+
+        if ($filters['search'] !== '') {
+            $needle = mb_strtolower($filters['search']);
+            $filtered = $filtered->filter(function ($session) use ($needle) {
+                $title = mb_strtolower((string) ($session->package?->title ?? ''));
+                $bidang = mb_strtolower((string) ($session->package?->bidang ?? ''));
+
+                return str_contains($title, $needle) || str_contains($bidang, $needle);
+            });
+        }
+
+        if ($filters['status'] !== '') {
+            $filtered = $filtered->filter(fn ($session) => $session->status === $filters['status']);
+        }
+
+        if ($filters['bidang'] !== '') {
+            $filtered = $filtered->filter(fn ($session) => trim((string) $session->package?->bidang) === $filters['bidang']);
+        }
+
+        if ($filters['package'] !== '') {
+            $filtered = $filtered->filter(fn ($session) => (string) $session->package_id === $filters['package']);
+        }
+
+        if ($filters['period'] !== 'all') {
+            $cutoff = now()->subDays((int) $filters['period']);
+            $filtered = $filtered->filter(function ($session) use ($cutoff) {
+                $moment = $session->finished_at ?? $session->started_at ?? $session->created_at;
+
+                return $moment && $moment->gte($cutoff);
+            });
+        }
+
+        // --- Urutan ---
+        $sorters = [
+            'newest'  => fn ($a, $b) => ($b->finished_at ?? $b->created_at)->getTimestamp() <=> ($a->finished_at ?? $a->created_at)->getTimestamp(),
+            'oldest'  => fn ($a, $b) => ($a->finished_at ?? $a->created_at)->getTimestamp() <=> ($b->finished_at ?? $b->created_at)->getTimestamp(),
+            'highest' => fn ($a, $b) => ((float) ($b->total_score ?? 0)) <=> ((float) ($a->total_score ?? 0)),
+            'lowest'  => fn ($a, $b) => ((float) ($a->total_score ?? 0)) <=> ((float) ($b->total_score ?? 0)),
+            'title'   => fn ($a, $b) => strcasecmp((string) ($a->package?->title ?? ''), (string) ($b->package?->title ?? '')),
+        ];
+
+        $sorted = $filtered
+            ->sort($sorters[$filters['sort']])
+            ->values();
+
+        $completed = $sorted->where('status', 'completed');
+
+        // --- Kartu ringkasan (dihitung dari data yang sedang difilter) ---
+        $totalQuestions = (int) $completed->sum('total_question');
+        $correctTotal = (int) $completed->sum('correct_answer');
+        $wrongTotal = (int) $completed->sum('wrong_answer');
+        $unansweredTotal = (int) $completed->sum('unanswered');
+
+        $stats = [
+            'total_sessions'         => $sorted->count(),
+            'completed'              => $completed->count(),
+            'in_progress'            => $sorted->where('status', 'in_progress')->count(),
+            'avg_score'              => $completed->count() > 0 ? round((float) $completed->avg('total_score'), 1) : 0.0,
+            'best_score'             => $completed->count() > 0 ? round((float) $completed->max('total_score'), 1) : 0.0,
+            'lowest_score'           => $completed->count() > 0 ? round((float) $completed->min('total_score'), 1) : 0.0,
+            'total_questions'        => $totalQuestions,
+            'correct'                => $correctTotal,
+            'wrong'                  => $wrongTotal,
+            'unanswered'             => $unansweredTotal,
+            'accuracy'               => $totalQuestions > 0 ? round($correctTotal / $totalQuestions * 100, 1) : 0.0,
+            'total_duration_seconds' => (int) $sorted->sum('duration_seconds'),
+            'packages_done'          => $completed->pluck('package_id')->unique()->count(),
+        ];
+
+        // --- Grafik 1: progres nilai setiap pengerjaan (chronological) ---
+        $progress = $completed
+            ->sortBy(fn ($session) => ($session->finished_at ?? $session->created_at)->getTimestamp())
+            ->map(fn ($session) => [
+                'date'    => ($session->finished_at ?? $session->created_at)->format('d M'),
+                'score'   => round((float) $session->total_score, 1),
+                'package' => $session->package?->title ?? 'Tugas PR',
+            ])
+            ->values();
+
+        // --- Grafik 2: rata-rata nilai per paket tugas ---
+        $packageChart = $completed
+            ->groupBy(fn ($session) => $session->package?->title ?? 'Tugas Lainnya')
+            ->map(fn ($group, $name) => [
+                'name'     => $name,
+                'attempts' => $group->count(),
+                'avg'      => round((float) $group->avg('total_score'), 1),
+                'best'     => round((float) $group->max('total_score'), 1),
+            ])
+            ->sortByDesc('attempts')
+            ->take(8)
+            ->values();
+
+        // --- Grafik 3: distribusi predikat nilai ---
+        $gradeLabels = ['Sangat Baik', 'Baik', 'Cukup', 'Perlu Latihan'];
+        $gradeValues = [0, 0, 0, 0];
+        foreach ($completed as $session) {
+            $score = (float) $session->total_score;
+            if ($score >= 90) {
+                $gradeValues[0]++;
+            } elseif ($score >= 75) {
+                $gradeValues[1]++;
+            } elseif ($score >= 60) {
+                $gradeValues[2]++;
+            } else {
+                $gradeValues[3]++;
+            }
+        }
+
+        // --- Opsi filter (berasal dari riwayat siswa itu sendiri) ---
+        $ownPackages = $sessions->pluck('package')->filter()->unique('id')->values();
+
+        $packageOptions = $ownPackages
+            ->map(fn ($pkg) => [
+                'id'     => $pkg->id,
+                'title'  => $pkg->title,
+                'bidang' => $pkg->bidang,
+            ])
+            ->sortBy('title')
+            ->values();
+
+        $bidangOptions = $packageOptions
+            ->pluck('bidang')
+            ->filter(fn ($value) => trim((string) $value) !== '')
+            ->unique()
+            ->sort()
+            ->values();
+
+        // --- Paginasi daftar tugas ---
+        $perPage = 9;
+        $total = $sorted->count();
+        $lastPage = max(1, (int) ceil($total / $perPage));
+        $currentPage = min((int) $request->query('page', 1), $lastPage);
+
+        $rows = $sorted->map(function ($session) {
+            $pkg = $session->package;
+            $cardTitle = null;
+
+            if ($session->card_id && $pkg) {
+                $card = collect($pkg->cards ?? [])->firstWhere('id', $session->card_id);
+                $cardTitle = $card['title'] ?? null;
+            }
+
+            $moment = $session->finished_at ?? $session->created_at;
+
+            return [
+                'id'               => $session->id,
+                'status'           => $session->status,
+                'score'            => round((float) $session->total_score, 1),
+                'total_question'   => (int) $session->total_question,
+                'correct'          => (int) $session->correct_answer,
+                'wrong'            => (int) $session->wrong_answer,
+                'unanswered'       => (int) $session->unanswered,
+                'duration_seconds' => (int) $session->duration_seconds,
+                'started_at'       => $session->started_at?->toIso8601String(),
+                'finished_at'      => $session->finished_at?->toIso8601String(),
+                'date_label'       => $moment ? $moment->format('d M Y H:i') : '-',
+                'card_title'       => $cardTitle,
+                'package'          => $pkg ? [
+                    'id'        => $pkg->id,
+                    'title'     => $pkg->title,
+                    'bidang'    => $pkg->bidang,
+                    'kelas'     => $pkg->kelas,
+                    'level'     => $pkg->level,
+                    'thumbnail' => $pkg->thumbnail,
+                ] : null,
+            ];
+        })->values();
+
+        $paginator = new \Illuminate\Pagination\LengthAwarePaginator(
+            $rows->forPage($currentPage, $perPage)->values(),
+            $total,
+            $perPage,
+            $currentPage,
+            ['path' => $request->url(), 'query' => $request->query()]
+        );
+
+        return Inertia::render('Practice/RiwayatTugas', [
+            'sessions' => $paginator,
+            'stats' => $stats,
+            'charts' => [
+                'progress' => $progress,
+                'packages' => $packageChart,
+                'grades' => [
+                    'labels' => $gradeLabels,
+                    'values' => $gradeValues,
+                ],
+            ],
+            'filterOptions' => [
+                'packages' => $packageOptions,
+                'bidangs' => $bidangOptions,
+            ],
+            'filters' => $filters,
+        ]);
     }
 
     public function show(PracticeSession $session)

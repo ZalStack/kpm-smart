@@ -265,6 +265,8 @@ Route::middleware(['auth', 'role:user'])->name('user.')->group(function () {
 
     // Practice
     Route::get('/practice', [PracticeController::class, 'index'])->name('practice.index');
+    // Menu "Riwayat Siswa Mengerjakan Tugas PR" (kartu, filter, grafik & daftar tugas)
+    Route::get('/riwayat-tugas', [PracticeController::class, 'history'])->name('riwayat');
     // Rute statis HARUS sebelum /{session} agar tidak tertangkap sebagai parameter
     Route::get('/practice/history', [PracticeController::class, 'history'])->name('practice.history');
     Route::get('/practice/statistics', [PracticeController::class, 'statistics'])->name('practice.statistics');
