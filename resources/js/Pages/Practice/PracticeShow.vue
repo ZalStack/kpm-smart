@@ -156,16 +156,16 @@ function handleImageError(event, res) {
                     <article
                         v-for="(result, idx) in results"
                         :key="idx"
-                        class="ui-card anim-fade-in-up border-l-4 p-5"
+                        class="ui-card anim-fade-in-up border-l-4 p-4 sm:p-5"
                         :class="result.is_correct ? 'border-l-emerald-500' : 'border-l-rose-500'"
                     >
-                        <div class="flex items-start gap-3.5">
+                        <div class="flex items-start gap-3 sm:gap-3.5">
                             <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-muted text-xs font-bold shadow-2xs">
                                 {{ idx + 1 }}
                             </span>
 
                             <div class="min-w-0 flex-1">
-                                <div class="mb-2">
+                                <div class="mb-2.5">
                                     <span
                                         class="chip inline-flex border"
                                         :class="result.is_correct
@@ -188,9 +188,9 @@ function handleImageError(event, res) {
                                     />
                                 </div>
 
-                                <p class="mb-3 text-sm font-medium leading-relaxed text-foreground">
-                                    <MathRenderer :text="result.question" />
-                                </p>
+                                <div class="mb-4 text-sm font-medium leading-relaxed text-foreground sm:text-[15px]">
+                                    <MathRenderer :text="result.question" structured />
+                                </div>
 
                                 <!-- Pilihan Ganda -->
                                 <div v-if="!result.type || result.type === 'pilihan_ganda'" class="space-y-2 text-sm">
@@ -240,13 +240,13 @@ function handleImageError(event, res) {
                                 </div>
 
                                 <!-- Pembahasan -->
-                                <div v-if="showExplanation && result.explanation" class="mt-3.5 space-y-1 rounded-2xl border border-sky-200/80 bg-sky-50/70 p-4 text-sm leading-relaxed text-sky-950">
+                                <div v-if="showExplanation && result.explanation" class="mt-3.5 space-y-1.5 rounded-2xl border border-sky-200/80 bg-sky-50/70 p-3.5 sm:p-4 text-sm leading-relaxed text-sky-950">
                                     <p class="flex items-center gap-1.5 font-bold text-sky-800">
                                         <Icon icon="mdi:lightbulb-outline" class="h-4 w-4 text-sky-600" />
                                         Pembahasan:
                                     </p>
                                     <div class="text-sky-900">
-                                        <MathRenderer :text="result.explanation" />
+                                        <MathRenderer :text="result.explanation" structured />
                                     </div>
                                 </div>
                             </div>

@@ -443,7 +443,7 @@ onBeforeUnmount(() => {
 
                             <div class="p-5 sm:p-7">
                                 <div class="text-sm font-medium leading-relaxed text-foreground sm:text-base">
-                                    <MathRenderer :text="q.question" />
+                                    <MathRenderer :text="q.question" structured />
                                 </div>
 
                                 <div v-if="getQuestionImage(q)" class="question-image-wrapper mt-5 flex justify-center sm:justify-start">

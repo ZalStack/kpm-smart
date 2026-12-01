@@ -305,9 +305,9 @@ onMounted(() => {
                                     />
                                 </div>
 
-                                <p class="mb-3 text-sm font-medium leading-relaxed text-foreground">
-                                    <MathRenderer :text="result.question" />
-                                </p>
+                                <div class="mb-4 text-sm font-medium leading-relaxed text-foreground sm:text-[15px]">
+                                    <MathRenderer :text="result.question" structured />
+                                </div>
 
                                 <!-- Pilihan Ganda -->
                                 <div v-if="!result.type || result.type === 'pilihan_ganda'" class="mb-3 space-y-1.5">
@@ -336,13 +336,13 @@ onMounted(() => {
                                 <!-- Isian Singkat -->
                                 <div v-else class="mb-3 space-y-1.5 text-sm">
                                     <div class="space-y-1.5 rounded-xl border border-border/60 bg-muted/40 p-3.5">
-                                        <p class="text-muted-foreground flex items-center gap-2">
+                                        <p class="text-muted-foreground flex flex-wrap items-center gap-2">
                                             <span>Jawabanmu:</span>
                                             <span :class="result.is_correct ? 'font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200' : 'font-bold text-rose-600 bg-rose-50 px-2 py-0.5 rounded border border-rose-200 line-through'">
                                                 {{ result.user_answer || 'Tidak dijawab' }}
                                             </span>
                                         </p>
-                                        <p class="flex items-center gap-2 font-bold text-emerald-700">
+                                        <p class="flex flex-wrap items-center gap-2 font-bold text-emerald-700">
                                             <span class="text-xs uppercase tracking-wider bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded">Kunci Jawaban</span>
                                             <span>{{ result.correct_answer }}</span>
                                         </p>
@@ -350,13 +350,13 @@ onMounted(() => {
                                 </div>
 
                                 <!-- Pembahasan -->
-                                <div v-if="showExplanation && result.explanation" class="space-y-1 rounded-2xl border border-sky-200/80 bg-sky-50/80 p-3.5 text-sm leading-relaxed text-sky-950">
+                                <div v-if="showExplanation && result.explanation" class="space-y-1.5 rounded-2xl border border-sky-200/80 bg-sky-50/80 p-3.5 sm:p-4 text-sm leading-relaxed text-sky-950">
                                     <p class="flex items-center gap-1.5 font-bold text-sky-800">
                                         <Icon icon="mdi:lightbulb-outline" class="h-4 w-4 text-sky-600" />
                                         Pembahasan:
                                     </p>
                                     <div class="text-sky-900">
-                                        <MathRenderer :text="result.explanation" />
+                                        <MathRenderer :text="result.explanation" structured />
                                     </div>
                                 </div>
                             </div>
